@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ステップ・フォレスト - 累計歩数で育てる森</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .animate-spin-slow {
+            animation: spin 12s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .growth-transition {
+            transition: all 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .level-up-bounce {
+            animation: bounce 0.7s infinite alternate;
+        }
+
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-20px); }
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 0px;
+        }
+
+        .circular-progress {
+            transition: stroke-dashoffset 0.7s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <div id="app" class="relative h-screen w-full flex flex-col">
+        <!-- ヘッダー情報 -->
+        <header class="absolute top-0 left-0 w-full p-6 flex justify-between items-start pointer-events-none z-10">
+            <div class="flex flex-col gap-4">
+                <div class="space-y-2 pointer-events-auto">
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                        <i class="fas fa-tree text-emerald-600"></i>
+                        ステップ・フォレスト
+                    </h1>
+                    <div class="flex flex-wrap gap-2">
+                        <div class="bg-white/90 backdrop-blur px-4 py-2 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3">
+                            <i class="fas fa-trophy text-amber-500 text-lg"></i>
+                            <div>
+                                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">累計歩数</p>
+                                <p id="display-total-steps" class="text-lg font-mono font-bold leading-none">0</p>
+                            </div>
+                        </div>
+                        <button id="claim-btn" class="hidden bg-emerald-500 text-white px-4 py-2 rounded-2xl shadow-lg shadow-emerald-200 flex items-center gap-2 animate-bounce transition-transform active:scale-95 pointer-events-auto">
+                            <i class="fas fa-sync-alt"></i>
+                            <span class="text-sm font-bold">資源を獲得！</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex gap-3 pointer-events-auto">
+                    <div class="bg-white/90 backdrop-blur px-4 py-2 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">
+                        <div class="flex items-center gap-2">
+                            <div class="p-2 bg-blue-50 rounded-full text-blue-500">
+                                <i class="fas fa-tint"></i>
+                            </div>
+                            <div>
+                                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">所持水</p>
+                                <p id="display-water" class="text-lg font-bold leading-none">0</p>
+                            </div>
+                        </div>
+                        <div class="w-px h-8 bg-slate-100"></div>
+                        <div class="flex items-center gap-2">
+                            <div class="p-2 bg-orange-50 rounded-full text-orange-500">
+                                <i class="fas fa-wind"></i>
+                            </div>
+                            <div>
+                                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">所持肥料</p>
+                                <p id="display-fertilizer" class="text-lg font-bold leading-none">0</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右上の丸型レベルインジケーター -->
+            <div class="flex flex-col items-center gap-2 pointer-events-auto">
+                <div class="relative flex items-center justify-center">
+                    <svg class="w-20 h-20 -rotate-90">
+                        <circle cx="40" cy="40" r="32" fill="white" fill-opacity="0.9" stroke="#f1f5f9" stroke-width="6" />
+                        <circle id="level-ring" cx="40" cy="40" r="32" fill="transparent" stroke="#10b981" stroke-width="6" stroke-dasharray="201.06" stroke-dashoffset="201.06" stroke-linecap="round" class="circular-progress" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-tighter leading-none">Lv.</span>
+                        <span id="display-level" class="text-2xl font-black text-slate-800 leading-none">1</span>
+                    </div>
+                </div>
+                <div class="bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full border border-slate-100 shadow-sm">
+                    <p id="display-xp" class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">0 / 1000 XP</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- メインキャンバス -->
+        <main class="flex-1 relative overflow-hidden bg-gradient-to-b from-blue-50 to-emerald-50">
+            <svg id="forest-svg" class="w-full h-full touch-none" viewBox="-500 -500 1000 1000">
+                <defs>
+                    <radialGradient id="forestFloor" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#dcfce7" />
+                        <stop offset="100%" stop-color="#f0fdf4" />
+                    </radialGradient>
+                </defs>
+                <circle id="forest-ground" cx="0" cy="0" r="400" fill="url(#forestFloor)" />
+                <circle cx="0" cy="0" r="300" fill="none" stroke="#86efac" stroke-width="1" stroke-dasharray="10 20" opacity="0.3" />
+                <g id="trees-container"></g>
+            </svg>
+
+            <!-- 操作パネル -->
+            <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-end gap-6 w-full max-w-4xl px-6 pointer-events-none">
+                <div id="selected-tree-panel" class="flex-1 opacity-0 translate-y-10 transition-all duration-500 pointer-events-auto">
+                    <div class="bg-white/90 backdrop-blur-md p-5 rounded-3xl shadow-2xl border border-white flex items-center justify-between">
+                        <div class="flex items-center gap-4">
+                            <div class="p-4 bg-slate-50 rounded-2xl">
+                                <i class="fas fa-seedling text-emerald-600 text-3xl"></i>
+                            </div>
+                            <div>
+                                <h3 id="tree-name" class="text-lg font-bold">木のなまえ</h3>
+                                <p id="tree-status" class="text-sm text-slate-500 font-medium">現在の状態: 苗木</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <button id="delete-tree-btn" class="p-3 bg-red-50 text-red-400 hover:text-red-600 rounded-2xl transition-colors">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                            <button id="grow-tree-btn" class="flex items-center gap-3 px-6 py-3 rounded-2xl font-bold transition-all bg-emerald-600 text-white shadow-lg shadow-emerald-200 active:scale-95">
+                                <span>成長させる</span>
+                                <div id="grow-cost" class="flex items-center gap-1 text-xs bg-black/10 px-2 py-1 rounded-lg">
+                                    <i class="fas fa-tint"></i> 2
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="add-tree-btn" class="w-16 h-16 bg-white text-emerald-600 rounded-3xl shadow-xl flex items-center justify-center border-4 border-emerald-50 hover:bg-emerald-50 transition-all hover:-translate-y-1 active:scale-95 group pointer-events-auto">
+                    <i class="fas fa-plus text-2xl group-hover:rotate-90 transition-transform"></i>
+                </button>
+            </div>
+        </main>
+
+        <!-- シミュレーター -->
+        <aside class="absolute bottom-32 right-6 w-36 space-y-4">
+            <div class="bg-white/80 backdrop-blur p-4 rounded-2xl shadow-sm border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400 mb-2 uppercase tracking-tighter">シミュレーター</p>
+                <button id="sim-toggle-btn" class="w-full py-2 px-3 rounded-xl text-[10px] font-bold transition-all flex items-center justify-center gap-2 bg-blue-100 text-blue-600">
+                    歩行開始
+                </button>
+                <button id="add-1000-btn" class="w-full mt-2 py-2 px-3 bg-slate-100 hover:bg-slate-200 rounded-xl text-[10px] font-bold transition-all">
+                    +1000歩
+                </button>
+            </div>
+        </aside>
+
+        <!-- レベルアップ演出 -->
+        <div id="level-up-overlay" class="fixed inset-0 z-[100] hidden flex items-center justify-center pointer-events-none">
+            <div class="bg-white/90 backdrop-blur px-10 py-6 rounded-[40px] shadow-2xl border-4 border-emerald-400 flex flex-col items-center level-up-bounce">
+                <i class="fas fa-star text-amber-400 text-6xl mb-2 animate-pulse"></i>
+                <h2 class="text-3xl font-black text-slate-900 tracking-tighter uppercase">Level Up!</h2>
+                <p id="level-up-text" class="text-emerald-600 font-bold text-xl">レベルアップ！</p>
+            </div>
+        </div>
+
+        <!-- チュートリアル -->
+        <div id="tutorial-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-sm">
+            <div class="bg-white w-full max-w-md rounded-[40px] shadow-2xl overflow-hidden p-8">
+                <div class="flex justify-center mb-6">
+                    <div class="w-20 h-20 bg-emerald-100 rounded-3xl flex items-center justify-center text-emerald-600">
+                        <i class="fas fa-tree text-5xl"></i>
+                    </div>
+                </div>
+                <h2 class="text-2xl font-extrabold text-center mb-2">ステップ・フォレスト</h2>
+                <p class="text-slate-500 text-center mb-8 italic">歩いて森を育てる、自分だけの習慣。</p>
+                
+                <div class="space-y-4 mb-8">
+                    <div class="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <div class="p-2 bg-emerald-100 text-emerald-600 rounded-xl"><i class="fas fa-star"></i></div>
+                        <div class="text-sm">
+                            <p class="font-bold">木を育ててレベルアップ</p>
+                            <p class="text-slate-500 text-xs">成長ごとに経験値を獲得し、プレイヤーレベルが上がります。</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <div class="p-2 bg-blue-100 text-blue-600 rounded-xl"><i class="fas fa-trophy"></i></div>
+                        <div class="text-sm">
+                            <p class="font-bold">累計歩数で資源を獲得</p>
+                            <p class="text-slate-500 text-xs">歩数はリセットされず、歩けば歩くほど森を大きくできます。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="close-tutorial-btn" class="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold hover:bg-slate-800 transition-colors shadow-xl shadow-slate-200">
+                    森を育てる
+                </button>
+            </div>
+        </div>
+
+        <footer class="absolute bottom-4 left-6 text-[10px] font-bold text-slate-300 uppercase tracking-widest pointer-events-none">
+            Developed by StepForest Engine v1.6 | HTML Edition
+        </footer>
+    </div>
+
+    <script>
+        // --- 設定・定数 ---
+        const APP_ID = 'step-forest-html-v1';
+        const STEPS_PER_WATER = 500;
+        const STEPS_PER_FERTILIZER = 2000;
+        const XP_PER_GROWTH = 100;
+        const CIRCUMFERENCE = 2 * Math.PI * 32;
+
+        const TREE_TYPES = [
+            { id: 'oak', name: 'オーク', color: '#3d5a35', leafColor: '#4ade80' },
+            { id: 'pine', name: 'マツ', color: '#2d4a25', leafColor: '#166534' },
+            { id: 'cherry', name: 'サクラ', color: '#5d4037', leafColor: '#fbcfe8' },
+            { id: 'maple', name: 'カエデ', color: '#4a3728', leafColor: '#fb923c' },
+        ];
+
+        const GROWTH_STAGES = [
+            { id: 0, name: '苗木', scale: 0.3, cost: 0 },
+            { id: 1, name: '若木', scale: 0.6, cost: 2 }, 
+            { id: 2, name: '成木', scale: 0.9, cost: 4 }, 
+            { id: 3, name: '大木', scale: 1.2, cost: 2 }, 
+        ];
+
+        // --- 状態管理 ---
+        let state = {
+            totalSteps: 0,
+            consumedSteps: 0,
+            water: 0,
+            fertilizer: 0,
+            trees: [],
+            xp: 0,
+            level: 1,
+            selectedTreeId: null,
+            isSimulating: false
+        };
+
+        // --- ロジック ---
+
+        function init() {
+            const saved = localStorage.getItem(APP_ID);
+            if (saved) {
+                state = { ...state, ...JSON.parse(saved) };
+            } else {
+                document.getElementById('tutorial-overlay').classList.remove('hidden');
+            }
+            
+            updateUI();
+            renderTrees();
+            
+            // イベントリスナー設定
+            document.getElementById('add-tree-btn').onclick = addTree;
+            document.getElementById('claim-btn').onclick = claimResources;
+            document.getElementById('grow-tree-btn').onclick = growSelectedTree;
+            document.getElementById('delete-tree-btn').onclick = deleteSelectedTree;
+            document.getElementById('sim-toggle-btn').onclick = toggleSim;
+            document.getElementById('add-1000-btn').onclick = () => { state.totalSteps += 1000; saveAndSync(); };
+            document.getElementById('close-tutorial-btn').onclick = () => document.getElementById('tutorial-overlay').classList.add('hidden');
+            document.getElementById('forest-svg').onclick = () => selectTree(null);
+
+            // シミュレーションループ
+            setInterval(() => {
+                if (state.isSimulating) {
+                    state.totalSteps += 50;
+                    saveAndSync();
+                }
+            }, 500);
+        }
+
+        function saveAndSync() {
+            localStorage.setItem(APP_ID, JSON.stringify(state));
+            updateUI();
+        }
+
+        function updateUI() {
+            // ステップ・資源
+            document.getElementById('display-total-steps').innerText = state.totalSteps.toLocaleString();
+            document.getElementById('display-water').innerText = state.water;
+            document.getElementById('display-fertilizer').innerText = state.fertilizer;
+
+            const unallocated = state.totalSteps - state.consumedSteps;
+            const pendingWater = Math.floor(unallocated / STEPS_PER_WATER);
+            const pendingFertilizer = Math.floor(unallocated / STEPS_PER_FERTILIZER);
+
+            const claimBtn = document.getElementById('claim-btn');
+            if (pendingWater > 0 || pendingFertilizer > 0) {
+                claimBtn.classList.remove('hidden');
+            } else {
+                claimBtn.classList.add('hidden');
+            }
+
+            // レベル・XP
+            const xpForNext = 1000 + (state.level - 1) * 500;
+            const progress = state.xp / xpForNext;
+            const offset = CIRCUMFERENCE - (progress * CIRCUMFERENCE);
+            
+            document.getElementById('display-level').innerText = state.level;
+            document.getElementById('display-xp').innerText = `${Math.floor(state.xp)} / ${xpForNext} XP`;
+            document.getElementById('level-ring').style.strokeDashoffset = offset;
+
+            // 木の操作パネル
+            const panel = document.getElementById('selected-tree-panel');
+            if (state.selectedTreeId) {
+                const tree = state.trees.find(t => t.id === state.selectedTreeId);
+                const typeInfo = TREE_TYPES.find(t => t.id === tree.type);
+                panel.classList.remove('opacity-0', 'translate-y-10', 'pointer-events-none');
+                document.getElementById('tree-name').innerText = typeInfo.name;
+                document.getElementById('tree-status').innerText = `現在の状態: ${GROWTH_STAGES[tree.stage].name}`;
+
+                const growBtn = document.getElementById('grow-tree-btn');
+                const costDisplay = document.getElementById('grow-cost');
+                if (tree.stage < 3) {
+                    growBtn.classList.remove('hidden');
+                    const nextStage = GROWTH_STAGES[tree.stage + 1];
+                    const isWater = tree.stage < 2;
+                    costDisplay.innerHTML = `<i class="fas ${isWater ? 'fa-tint' : 'fa-wind'}"></i> ${nextStage.cost}`;
+                    
+                    const hasResources = isWater ? (state.water >= nextStage.cost) : (state.fertilizer >= nextStage.cost);
+                    growBtn.disabled = !hasResources;
+                    growBtn.style.opacity = hasResources ? "1" : "0.5";
+                } else {
+                    growBtn.classList.add('hidden');
+                }
+            } else {
+                panel.classList.add('opacity-0', 'translate-y-10', 'pointer-events-none');
+            }
+        }
+
+        function claimResources() {
+            const unallocated = state.totalSteps - state.consumedSteps;
+            const pendingWater = Math.floor(unallocated / STEPS_PER_WATER);
+            const pendingFertilizer = Math.floor(unallocated / STEPS_PER_FERTILIZER);
+            
+            state.water += pendingWater;
+            state.fertilizer += pendingFertilizer;
+            state.consumedSteps = state.totalSteps - (unallocated % STEPS_PER_WATER);
+            saveAndSync();
+        }
+
+        function addTree() {
+            const newTree = {
+                id: Date.now(),
+                type: TREE_TYPES[Math.floor(Math.random() * TREE_TYPES.length)].id,
+                stage: 0,
+                x: (Math.random() - 0.5) * 600,
+                y: (Math.random() - 0.5) * 400,
+            };
+            state.trees.push(newTree);
+            selectTree(newTree.id);
+            renderTrees();
+            saveAndSync();
+        }
+
+        function selectTree(id) {
+            state.selectedTreeId = id;
+            updateUI();
+            renderTrees();
+        }
+
+        function growSelectedTree() {
+            const tree = state.trees.find(t => t.id === state.selectedTreeId);
+            if (!tree || tree.stage >= 3) return;
+
+            const nextStage = GROWTH_STAGES[tree.stage + 1];
+            if (tree.stage < 2) {
+                if (state.water < nextStage.cost) return;
+                state.water -= nextStage.cost;
+            } else {
+                if (state.fertilizer < nextStage.cost) return;
+                state.fertilizer -= nextStage.cost;
+            }
+
+            tree.stage++;
+            addXp(XP_PER_GROWTH);
+            renderTrees();
+            saveAndSync();
+        }
+
+        function deleteSelectedTree() {
+            state.trees = state.trees.filter(t => t.id !== state.selectedTreeId);
+            state.selectedTreeId = null;
+            renderTrees();
+            saveAndSync();
+        }
+
+        function addXp(amount) {
+            const xpForNext = 1000 + (state.level - 1) * 500;
+            state.xp += amount;
+            if (state.xp >= xpForNext) {
+                state.level++;
+                state.xp -= xpForNext;
+                showLevelUpEffect();
+            }
+        }
+
+        function showLevelUpEffect() {
+            const overlay = document.getElementById('level-up-overlay');
+            document.getElementById('level-up-text').innerText = `プレイヤーレベルが ${state.level} に上がりました！`;
+            overlay.classList.remove('hidden');
+            setTimeout(() => overlay.classList.add('hidden'), 3000);
+        }
+
+        function toggleSim() {
+            state.isSimulating = !state.isSimulating;
+            const btn = document.getElementById('sim-toggle-btn');
+            btn.innerText = state.isSimulating ? '停止' : '歩行開始';
+            btn.className = `w-full py-2 px-3 rounded-xl text-[10px] font-bold transition-all flex items-center justify-center gap-2 ${
+                state.isSimulating ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'
+            }`;
+        }
+
+        function renderTrees() {
+            const container = document.getElementById('trees-container');
+            container.innerHTML = '';
+            
+            // 背後の木から描画
+            const sortedTrees = [...state.trees].sort((a, b) => a.y - b.y);
+            
+            sortedTrees.forEach(tree => {
+                const typeInfo = TREE_TYPES.find(t => t.id === tree.type);
+                const stageInfo = GROWTH_STAGES[tree.stage];
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("transform", `translate(${tree.x}, ${tree.y}) scale(${stageInfo.scale})`);
+                g.setAttribute("class", "cursor-pointer growth-transition");
+                g.onclick = (e) => { e.stopPropagation(); selectTree(tree.id); };
+
+                // 選択エフェクト
+                if (state.selectedTreeId === tree.id) {
+                    const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    ring.setAttribute("r", "60");
+                    ring.setAttribute("fill", "none");
+                    ring.setAttribute("stroke", "white");
+                    ring.setAttribute("stroke-width", "2");
+                    ring.setAttribute("stroke-dasharray", "4 4");
+                    ring.setAttribute("class", "animate-spin-slow");
+                    g.appendChild(ring);
+                }
+
+                // 幹
+                const trunk = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                trunk.setAttribute("d", "M-5 0 L-8 -60 Q0 -70 8 -60 L5 0 Z");
+                trunk.setAttribute("fill", typeInfo.color);
+                g.appendChild(trunk);
+
+                // 葉っぱ
+                if (tree.stage === 0) {
+                    const leaf = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    leaf.setAttribute("d", "M-10 -15 Q0 -40 10 -15 Z");
+                    leaf.setAttribute("fill", typeInfo.leafColor);
+                    g.appendChild(leaf);
+                } else if (tree.stage === 1) {
+                    const leaf = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    leaf.setAttribute("cy", "-50");
+                    leaf.setAttribute("r", "25");
+                    leaf.setAttribute("fill", typeInfo.leafColor);
+                    g.appendChild(leaf);
+                } else if (tree.stage === 2) {
+                    const leaves = [
+                        {x: -15, y: -60, r: 25}, {x: 15, y: -60, r: 25}, {x: 0, y: -85, r: 30}
+                    ];
+                    leaves.forEach(l => {
+                        const leaf = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                        leaf.setAttribute("cx", l.x);
+                        leaf.setAttribute("cy", l.y);
+                        leaf.setAttribute("r", l.r);
+                        leaf.setAttribute("fill", typeInfo.leafColor);
+                        g.appendChild(leaf);
+                    });
+                } else {
+                    const leaves = [
+                        {x: -25, y: -70, r: 35}, {x: 25, y: -70, r: 35}, {x: 0, y: -100, r: 45}
+                    ];
+                    leaves.forEach(l => {
+                        const leaf = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                        leaf.setAttribute("cx", l.x);
+                        leaf.setAttribute("cy", l.y);
+                        leaf.setAttribute("r", l.r);
+                        leaf.setAttribute("fill", typeInfo.leafColor);
+                        g.appendChild(leaf);
+                    });
+                    
+                    // 装飾
+                    if (tree.type === 'cherry') {
+                        const fruits = [{x:-15, y:-80}, {x:20, y:-100}, {x:5, y:-65}];
+                        fruits.forEach(f => {
+                            const fruit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                            fruit.setAttribute("cx", f.x);
+                            fruit.setAttribute("cy", f.y);
+                            fruit.setAttribute("r", "4");
+                            fruit.setAttribute("fill", "#f472b6");
+                            g.appendChild(fruit);
+                        });
+                    } else if (tree.type === 'maple') {
+                        const fruits = [{x:-10, y:-90}, {x:15, y:-75}];
+                        fruits.forEach(f => {
+                            const fruit = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                            fruit.setAttribute("cx", f.x);
+                            fruit.setAttribute("cy", f.y);
+                            fruit.setAttribute("r", "3");
+                            fruit.setAttribute("fill", "#ea580c");
+                            g.appendChild(fruit);
+                        });
+                    }
+                }
+
+                container.appendChild(g);
+            });
+
+            // 地面のサイズ調整
+            document.getElementById('forest-ground').setAttribute("r", Math.max(400, 200 + state.trees.length * 20));
+        }
+
+        // 初期化実行
+        window.onload = init;
+    </script>
+</body>
+</html>
